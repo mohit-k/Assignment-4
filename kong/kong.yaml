@@ -1,0 +1,84 @@
+_format_version: "3.0"
+
+# ---------------------------------------------------------------------------
+# Service: user-service backend
+# ---------------------------------------------------------------------------
+services:
+  - name: user-service
+    url: http://user-service:80
+    routes:
+      # --- Public routes (no JWT required) ---
+      - name: health-route
+        paths:
+          - /health
+        strip_path: false
+        protocols:
+          - http
+
+      - name: login-route
+        paths:
+          - /login
+        strip_path: false
+        methods:
+          - POST
+        protocols:
+          - http
+
+      - name: verify-route
+        paths:
+          - /verify
+        strip_path: false
+        protocols:
+          - http
+
+      # --- Protected route (JWT required) ---
+      - name: users-route
+        paths:
+          - /users
+        strip_path: false
+        protocols:
+          - http
+
+# ---------------------------------------------------------------------------
+# Plugins (global)
+# ---------------------------------------------------------------------------
+plugins:
+  # 1) Rate limiting — 10 req/min per IP, applied globally
+  - name: rate-limiting
+    config:
+      minute: 10
+      policy: local
+      fault_tolerant: true
+      hide_client_headers: false
+      limit_by: ip
+
+  # 2) IP restriction — allow only configured CIDRs (globally)
+  - name: ip-restriction
+    config:
+      allow:
+        - 0.0.0.0/0   # Default: allow all. Override in Helm values.
+
+  # 3) Pre-function (serverless) — custom Lua header injection (globally)
+  - name: pre-function
+    config:
+      access:
+        - |
+          kong.response.set_header("X-Platform", "kong-secure-api")
+
+  # 4) JWT plugin — applied ONLY to the protected /users route
+  - name: jwt
+    route: users-route
+    config:
+      key_claim_name: iss
+      claims_to_verify:
+        - exp
+
+# ---------------------------------------------------------------------------
+# Consumers + JWT credentials
+# ---------------------------------------------------------------------------
+consumers:
+  - username: user-service
+    jwt_secrets:
+      - key: user-service
+        algorithm: HS256
+        secret: "${JWT_SECRET}"

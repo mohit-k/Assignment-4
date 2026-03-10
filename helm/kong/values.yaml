@@ -1,0 +1,70 @@
+# -- Kong image
+image:
+  repository: kong
+  tag: "3.6"
+  pullPolicy: IfNotPresent
+
+replicaCount: 1
+
+# -- Kong proxy service (what clients hit)
+proxy:
+  type: ClusterIP
+  httpPort: 8000
+  containerPort: 8000
+
+# -- Admin API (kept internal)
+admin:
+  containerPort: 8001
+
+# -- Upstream user-service reference
+userService:
+  host: user-service
+  port: 80
+
+# -- JWT settings (shared with user-service)
+jwt:
+  secret: "super-secret-jwt-key-change-me"
+  consumerName: "user-service"
+  keyClaimName: "iss"
+
+# -- Rate limiting
+rateLimit:
+  minute: 10
+  policy: local
+
+# -- IP restriction allow-list (CIDRs)
+allowedCIDRs:
+  - "0.0.0.0/0"
+
+# -- Custom Lua code (injected via pre-function)
+customLua: |
+  kong.response.set_header("X-Platform", "kong-secure-api")
+
+# -- Resources
+resources:
+  requests:
+    cpu: 200m
+    memory: 256Mi
+  limits:
+    cpu: 1000m
+    memory: 1Gi
+
+# -- WAF / DDoS layer (NGINX + ModSecurity)
+waf:
+  enabled: true
+  image:
+    repository: owasp/modsecurity-crs
+    tag: "nginx-alpine"
+    pullPolicy: IfNotPresent
+  replicaCount: 1
+  service:
+    type: NodePort
+    httpPort: 80
+    nodePort: 30080
+  resources:
+    requests:
+      cpu: 50m
+      memory: 64Mi
+    limits:
+      cpu: 250m
+      memory: 256Mi

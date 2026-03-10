@@ -1,0 +1,47 @@
+# -- Docker image settings
+image:
+  repository: user-service
+  tag: latest
+  pullPolicy: IfNotPresent
+
+# -- Replica count
+replicaCount: 1
+
+# -- Service settings
+service:
+  type: ClusterIP
+  port: 80
+  targetPort: 8000
+
+# -- Application environment
+env:
+  jwtSecret: "super-secret-jwt-key-change-me"
+  jwtExpirySeconds: "1800"
+  sqliteDbPath: "/data/sqlite.db"
+
+# -- Persistence for SQLite (PVC)
+persistence:
+  enabled: true
+  storageClass: ""
+  accessMode: ReadWriteOnce
+  size: 256Mi
+
+# -- Health probes
+probes:
+  liveness:
+    path: /health
+    initialDelaySeconds: 5
+    periodSeconds: 10
+  readiness:
+    path: /health
+    initialDelaySeconds: 3
+    periodSeconds: 5
+
+# -- Resources
+resources:
+  requests:
+    cpu: 50m
+    memory: 64Mi
+  limits:
+    cpu: 200m
+    memory: 256Mi

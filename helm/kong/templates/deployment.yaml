@@ -1,0 +1,71 @@
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "kong.fullname" . }}
+  labels:
+    app: {{ include "kong.fullname" . }}
+spec:
+  replicas: {{ .Values.replicaCount }}
+  selector:
+    matchLabels:
+      app: {{ include "kong.fullname" . }}
+  template:
+    metadata:
+      labels:
+        app: {{ include "kong.fullname" . }}
+      annotations:
+        # Force rolling restart when declarative config changes
+        checksum/config: {{ include (print $.Template.BasePath "/configmap-kong.yaml") . | sha256sum }}
+    spec:
+      containers:
+        - name: kong
+          image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
+          imagePullPolicy: {{ .Values.image.pullPolicy }}
+          ports:
+            - name: proxy
+              containerPort: {{ .Values.proxy.containerPort }}
+              protocol: TCP
+            - name: admin
+              containerPort: {{ .Values.admin.containerPort }}
+              protocol: TCP
+          env:
+            - name: KONG_DATABASE
+              value: "off"
+            - name: KONG_DECLARATIVE_CONFIG
+              value: /kong-config/kong.yaml
+            - name: KONG_PROXY_LISTEN
+              value: "0.0.0.0:{{ .Values.proxy.containerPort }}"
+            - name: KONG_ADMIN_LISTEN
+              value: "0.0.0.0:{{ .Values.admin.containerPort }}"
+            - name: KONG_PLUGINS
+              value: "bundled"
+            - name: KONG_LOG_LEVEL
+              value: "info"
+          readinessProbe:
+            httpGet:
+              path: /status
+              port: {{ .Values.admin.containerPort }}
+            initialDelaySeconds: 5
+            periodSeconds: 5
+          livenessProbe:
+            httpGet:
+              path: /status
+              port: {{ .Values.admin.containerPort }}
+            initialDelaySeconds: 10
+            periodSeconds: 10
+          resources:
+            {{- toYaml .Values.resources | nindent 12 }}
+          volumeMounts:
+            - name: kong-config
+              mountPath: /kong-config
+              readOnly: true
+            - name: custom-lua
+              mountPath: /usr/local/share/lua/5.1/custom
+              readOnly: true
+      volumes:
+        - name: kong-config
+          configMap:
+            name: {{ include "kong.fullname" . }}-declarative
+        - name: custom-lua
+          configMap:
+            name: {{ include "kong.fullname" . }}-custom-lua

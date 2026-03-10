@@ -1,0 +1,78 @@
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "kong.fullname" . }}-declarative
+  labels:
+    app: {{ include "kong.fullname" . }}
+data:
+  kong.yaml: |
+    _format_version: "3.0"
+
+    services:
+      - name: user-service
+        url: http://{{ .Values.userService.host }}:{{ .Values.userService.port }}
+        routes:
+          - name: health-route
+            paths:
+              - /health
+            strip_path: false
+            protocols:
+              - http
+
+          - name: login-route
+            paths:
+              - /login
+            strip_path: false
+            methods:
+              - POST
+            protocols:
+              - http
+
+          - name: verify-route
+            paths:
+              - /verify
+            strip_path: false
+            protocols:
+              - http
+
+          - name: users-route
+            paths:
+              - /users
+            strip_path: false
+            protocols:
+              - http
+
+    plugins:
+      - name: rate-limiting
+        config:
+          minute: {{ .Values.rateLimit.minute }}
+          policy: {{ .Values.rateLimit.policy }}
+          fault_tolerant: true
+          hide_client_headers: false
+          limit_by: ip
+
+      - name: ip-restriction
+        config:
+          allow:
+          {{- range .Values.allowedCIDRs }}
+            - {{ . | quote }}
+          {{- end }}
+
+      - name: pre-function
+        config:
+          access:
+            - {{ .Values.customLua | quote }}
+
+      - name: jwt
+        route: users-route
+        config:
+          key_claim_name: {{ .Values.jwt.keyClaimName }}
+          claims_to_verify:
+            - exp
+
+    consumers:
+      - username: {{ .Values.jwt.consumerName }}
+        jwt_secrets:
+          - key: {{ .Values.jwt.consumerName }}
+            algorithm: HS256
+            secret: {{ .Values.jwt.secret | quote }}
